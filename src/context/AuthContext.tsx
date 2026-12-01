@@ -25,10 +25,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let active = true;
     fetch('/api/v1/auth/me', { credentials: 'include' })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
+      .then(async (data) => {
         if (!active || !data?.user) return;
+        const authTok = data.token ? String(data.token) : null;
+        BookStoreService.setAuthToken(authTok);
+        setToken(authTok);
+        await BookStoreService.syncWithNeonDatabase(true);
+        if (!active) return;
         setUser(data.user as User);
-        if (data.token) setToken(String(data.token));
       })
       .catch(() => {
         // Session stays signed out if server unreachable
@@ -57,9 +61,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
       }
       const loggedUser = data.user as User;
+      const authTok = data.token || null;
+      BookStoreService.setAuthToken(authTok);
+      setToken(authTok);
+      await BookStoreService.syncWithNeonDatabase(true);
       setUser(loggedUser);
-      setToken(data.token || null);
-      BookStoreService.syncWithNeonDatabase(true);
       return {
         success: true,
         message: data.message || `Selamat datang, ${loggedUser.name}!`,
@@ -95,9 +101,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
       }
       const newUser = body.user as User;
+      const authTok = body.token || null;
+      BookStoreService.setAuthToken(authTok);
+      setToken(authTok);
+      await BookStoreService.syncWithNeonDatabase(true);
       setUser(newUser);
-      setToken(body.token || null);
-      BookStoreService.syncWithNeonDatabase(true);
       return {
         success: true,
         message: body.message || 'Registrasi berhasil! Akun Pembeli Anda siap digunakan.'
@@ -111,9 +119,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    BookStoreService.setAuthToken(null);
     setUser(null);
     setToken(null);
-    fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+    fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' })
+      .then(() => BookStoreService.syncWithNeonDatabase(true))
+      .catch(() => {});
   };
 
   const updateProfile = (updatedData: Partial<User>) => {
@@ -123,38 +134,48 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     BookStoreService.updateUser(updated);
   };
 
-  const loginAsDemoAdmin = () => {
-    fetch('/api/v1/auth/demo', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role: 'admin' })
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.success && data.user) {
-          setUser(data.user as User);
-          setToken(data.token || null);
-        }
-      })
-      .catch(() => {});
+  const loginAsDemoAdmin = async () => {
+    try {
+      const res = await fetch('/api/v1/auth/demo', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: 'admin' })
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.success && data.user) {
+        const authTok = data.token || null;
+        BookStoreService.setAuthToken(authTok);
+        setToken(authTok);
+        await BookStoreService.syncWithNeonDatabase(true);
+        setUser(data.user as User);
+      }
+    } catch {
+      // Ignore demo login failure
+    }
   };
 
-  const loginAsDemoUser = () => {
-    fetch('/api/v1/auth/demo', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role: 'user' })
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.success && data.user) {
-          setUser(data.user as User);
-          setToken(data.token || null);
-        }
-      })
-      .catch(() => {});
+  const loginAsDemoUser = async () => {
+    try {
+      const res = await fetch('/api/v1/auth/demo', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: 'user' })
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.success && data.user) {
+        const authTok = data.token || null;
+        BookStoreService.setAuthToken(authTok);
+        setToken(authTok);
+        await BookStoreService.syncWithNeonDatabase(true);
+        setUser(data.user as User);
+      }
+    } catch {
+      // Ignore demo login failure
+    }
   };
 
   return (

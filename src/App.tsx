@@ -207,12 +207,17 @@ function MainAppContent() {
                 Hubungkan Database Neon PostgreSQL
               </h1>
               <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-                Aplikasi berjalan sebagai layanan live tanpa data lokal browser. Pasang secret{' '}
+                Aplikasi berjalan sebagai layanan live tanpa data lokal browser. Pasang environment variable{' '}
                 <code className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 font-mono text-xs">
                   DATABASE_URL
                 </code>{' '}
-                dari Neon DB di pengaturan Secrets agar seluruh tabel dan 50 koleksi buku otomatis dimuat.
+                dari Neon DB di pengaturan Secrets / Vercel Environment Variables lalu Redeploy agar seluruh tabel dan koleksi buku otomatis dimuat.
               </p>
+              {BookStoreService.getDatabaseError() && (
+                <div className="text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-xl px-3.5 py-2.5 font-mono break-words">
+                  {BookStoreService.getDatabaseError()}
+                </div>
+              )}
               <button
                 onClick={async () => {
                   const ok = await BookStoreService.syncWithNeonDatabase(true);
@@ -221,7 +226,7 @@ function MainAppContent() {
                   } else {
                     showToast(
                       'Belum Terhubung ke Neon DB',
-                      BookStoreService.getDatabaseError() || 'Pastikan secret DATABASE_URL sudah terpasang.',
+                      BookStoreService.getDatabaseError() || 'Pastikan environment variable DATABASE_URL sudah terpasang.',
                       'error'
                     );
                   }

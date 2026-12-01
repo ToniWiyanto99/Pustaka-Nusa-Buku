@@ -105,12 +105,25 @@ export const formatIndoDate = (dateStr: string): string => {
   }
 };
 
+let inMemoryAuthToken: string | null = null;
+
+function buildAuthHeaders(withJsonBody = false): Record<string, string> | undefined {
+  const headers: Record<string, string> = {};
+  if (withJsonBody) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (inMemoryAuthToken) {
+    headers['Authorization'] = `Bearer ${inMemoryAuthToken}`;
+  }
+  return Object.keys(headers).length > 0 ? headers : undefined;
+}
+
 function syncToApi(url: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: unknown): void {
   if (typeof window === 'undefined') return;
   fetch(url, {
     method,
     credentials: 'include',
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    headers: buildAuthHeaders(body !== undefined),
     body: body !== undefined ? JSON.stringify(body) : undefined
   }).catch((err) => {
     console.error(`Gagal sinkronisasi live service (${method} ${url}):`, err);
@@ -119,6 +132,10 @@ function syncToApi(url: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', bod
 
 export class BookStoreService {
   private static syncPromise: Promise<boolean> | null = null;
+
+  static setAuthToken(token: string | null): void {
+    inMemoryAuthToken = token;
+  }
 
   static isDatabaseConnected(): boolean {
     return memoryStore.connected;
@@ -134,7 +151,10 @@ export class BookStoreService {
 
     this.syncPromise = (async () => {
       try {
-        const res = await fetch('/api/v1/bootstrap', { credentials: 'include' });
+        const res = await fetch('/api/v1/bootstrap', {
+          credentials: 'include',
+          headers: buildAuthHeaders(false)
+        });
         if (!res.ok) {
           memoryStore.connected = false;
           memoryStore.error = `HTTP ${res.status} saat menghubungi server database`;
@@ -803,7 +823,11 @@ export class BookStoreService {
   // Reset database to default seed
   static async resetAllData(): Promise<void> {
     if (typeof window === 'undefined') return;
-    await fetch('/api/v1/reset-default', { method: 'POST', credentials: 'include' });
+    await fetch('/api/v1/reset-default', {
+      method: 'POST',
+      credentials: 'include',
+      headers: buildAuthHeaders(false)
+    });
     await this.syncWithNeonDatabase(true);
   }
 }
