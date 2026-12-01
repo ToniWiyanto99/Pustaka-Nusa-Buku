@@ -1,0 +1,28 @@
+version: '3.8'
+
+services:
+  # 1. Golang REST API Backend (terhubung ke Neon PostgreSQL via DATABASE_URL)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: pustakanusa_backend
+    restart: always
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      GIN_MODE: release
+    ports:
+      - "8080:8080"
+
+  # 2. React Frontend Web Application
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pustakanusa_frontend
+    restart: always
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend

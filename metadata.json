@@ -1,0 +1,6 @@
+{
+  "name": "PustakaNusa - Toko Buku, Komik, Majalah & Novel Online",
+  "description": "Platform e-commerce modern toko buku, komik, majalah, dan novel lengkap dengan RBAC Admin & User, Dashboard, Checkout, Dark/Light mode, Golang REST API, PostgreSQL, dan Docker Compose.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
