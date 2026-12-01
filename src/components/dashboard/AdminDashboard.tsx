@@ -27,7 +27,8 @@ import {
   Settings,
   Activity,
   FileSpreadsheet,
-  Star
+  Star,
+  Upload
 } from 'lucide-react';
 import {
   Product,
@@ -206,6 +207,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [newPages, setNewPages] = useState(320);
   const [newDesc, setNewDesc] = useState('');
   const [newCover, setNewCover] = useState(products[0]?.coverImage || '');
+  const [uploadingCover, setUploadingCover] = useState(false);
 
   const adminName = user?.name || 'Administrator PustakaNusa';
 
@@ -3571,13 +3573,47 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 />
               </div>
               <div>
-                <label className="text-stone-600 dark:text-stone-400 block mb-1">URL Gambar Banner</label>
-                <input
-                  type="text"
-                  value={newBannerImage}
-                  onChange={(e) => setNewBannerImage(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-900 dark:text-stone-100"
-                />
+                <label className="text-stone-600 dark:text-stone-400 block mb-1">
+                  Gambar Banner (Neon DB / URL)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newBannerImage}
+                    onChange={(e) => setNewBannerImage(e.target.value)}
+                    placeholder="/api/v1/covers/..."
+                    className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-900 dark:text-stone-100"
+                  />
+                  <label className="px-3 py-2 rounded-lg bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{uploadingCover ? 'Mengunggah...' : 'Upload'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      disabled={uploadingCover}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        setUploadingCover(true);
+                        try {
+                          const url = await BookStoreService.uploadCoverImage(file);
+                          setNewBannerImage(url);
+                          showToast('Gambar Disimpan di Neon DB', 'Banner berhasil diunggah ke database.', 'success');
+                        } catch (err) {
+                          showToast(
+                            'Gagal Upload Gambar',
+                            err instanceof Error ? err.message : 'Terjadi kesalahan saat mengunggah.',
+                            'error'
+                          );
+                        } finally {
+                          setUploadingCover(false);
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
               </div>
               <div className="flex justify-end gap-2 pt-2 border-t border-stone-100 dark:border-stone-800">
                 <button
@@ -3744,14 +3780,46 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <div>
                 <label className="text-stone-600 dark:text-stone-400 block mb-1">
-                  URL Sampul Cover Buku
+                  Sampul Cover Buku (Neon DB / URL)
                 </label>
-                <input
-                  type="text"
-                  value={newCover}
-                  onChange={(e) => setNewCover(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-900 dark:text-stone-100"
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newCover}
+                    onChange={(e) => setNewCover(e.target.value)}
+                    placeholder="/api/v1/covers/..."
+                    className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-900 dark:text-stone-100"
+                  />
+                  <label className="px-3 py-2 rounded-lg bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{uploadingCover ? 'Mengunggah...' : 'Upload'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      disabled={uploadingCover}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        setUploadingCover(true);
+                        try {
+                          const url = await BookStoreService.uploadCoverImage(file);
+                          setNewCover(url);
+                          showToast('Cover Disimpan di Neon DB', 'Sampul buku berhasil diunggah ke database.', 'success');
+                        } catch (err) {
+                          showToast(
+                            'Gagal Upload Cover',
+                            err instanceof Error ? err.message : 'Terjadi kesalahan saat mengunggah.',
+                            'error'
+                          );
+                        } finally {
+                          setUploadingCover(false);
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
               </div>
 
               <div>

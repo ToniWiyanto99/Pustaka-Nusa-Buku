@@ -820,6 +820,55 @@ export class BookStoreService {
     return [...memoryStore.products];
   }
 
+  static async uploadCoverImage(file: File): Promise<string> {
+    if (typeof window === 'undefined') {
+      throw new Error('Upload hanya tersedia di browser.');
+    }
+    const dataUrl: string = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Gagal membaca berkas gambar.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Berkas bukan gambar yang valid.'));
+        img.onload = () => {
+          const maxW = 900;
+          const maxH = 1200;
+          let { width, height } = img;
+          const scale = Math.min(1, maxW / width, maxH / height);
+          width = Math.max(1, Math.round(width * scale));
+          height = Math.max(1, Math.round(height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(String(reader.result));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.84));
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    });
+
+    const res = await fetch('/api/v1/covers/upload', {
+      method: 'POST',
+      credentials: 'include',
+      headers: buildAuthHeaders(true),
+      body: JSON.stringify({
+        filename: file.name,
+        dataUrl
+      })
+    });
+    const payload = await res.json();
+    if (!res.ok || !payload?.url) {
+      throw new Error(payload?.message || payload?.error || 'Gagal mengunggah gambar ke Neon DB.');
+    }
+    return String(payload.url);
+  }
+
   // Reset database to default seed
   static async resetAllData(): Promise<void> {
     if (typeof window === 'undefined') return;

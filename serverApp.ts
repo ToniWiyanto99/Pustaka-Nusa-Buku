@@ -726,14 +726,73 @@ async function requireAdmin(req: Request, res: Response, next: NextFunction) {
   }
 }
 
+const ALLOWED_IMAGE_MIMES = new Map<string, string>([
+  ['image/jpeg', 'jpg'],
+  ['image/jpg', 'jpg'],
+  ['image/png', 'png'],
+  ['image/webp', 'webp']
+]);
+
+function detectImageMagicMime(buf: Buffer): string | null {
+  if (buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+  if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') {
+    return 'image/webp';
+  }
+  return null;
+}
+
+async function serveCoverFromNeonDb(req: Request, res: Response) {
+  const filename = String(req.params.filename || '').trim();
+  if (!/^[a-zA-Z0-9._-]{1,180}$/.test(filename) || filename.includes('..')) {
+    return res.status(400).json({ error: 'Nama file gambar tidak valid.' });
+  }
+  if (!pool) {
+    return res.status(503).json({ error: 'Database Neon belum terhubung.' });
+  }
+  if (!tablesInitialized) {
+    await ensureDatabaseReadyOnce();
+  }
+  try {
+    const result = await pool.query(
+      'SELECT mime_type, data, etag FROM media_assets WHERE filename = $1 LIMIT 1',
+      [filename]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Cover buku tidak ditemukan di database.' });
+    }
+    const row = result.rows[0];
+    const etag = `"${String(row.etag)}"`;
+    if (req.headers['if-none-match'] === etag) {
+      return res.status(304).end();
+    }
+    const rawMime = String(row.mime_type || 'image/jpeg').toLowerCase();
+    const safeMime = ALLOWED_IMAGE_MIMES.has(rawMime)
+      ? rawMime === 'image/jpg'
+        ? 'image/jpeg'
+        : rawMime
+      : 'image/jpeg';
+    const dataBuf = Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data);
+
+    res.setHeader('Content-Type', safeMime);
+    res.setHeader('ETag', etag);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=31536000, stale-while-revalidate=604800');
+    return res.status(200).send(dataBuf);
+  } catch (err) {
+    return res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+}
+
 export function createApiApp(): express.Express {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '10mb' }));
 
-  // Ensure DB initialized on any cold serverless API request + check origin on mutations
+  // Ensure DB initialized on any cold serverless API/cover request + check origin on mutations
   app.use('/api', requireSameOriginOnMutations);
-  app.use('/api', async (_req: Request, _res: Response, next: NextFunction) => {
+  app.use(['/api', '/covers'], async (_req: Request, _res: Response, next: NextFunction) => {
     if (pool && !tablesInitialized) {
       await ensureDatabaseReadyOnce();
     }
@@ -752,6 +811,101 @@ export function createApiApp(): express.Express {
       tablesInitialized,
       error: lastDbError
     });
+  });
+
+  // Serve book covers & banners directly from Neon PostgreSQL media_assets
+  app.get('/api/v1/covers/:filename', serveCoverFromNeonDb);
+  app.get('/covers/:filename', serveCoverFromNeonDb);
+
+  // List stored cover filenames (Admin only, lightweight metadata)
+  app.get('/api/v1/covers', requireAdmin, async (_req: Request, res: Response) => {
+    if (!pool) return res.status(503).json({ error: 'Database Neon belum terhubung.' });
+    try {
+      const result = await pool.query(
+        'SELECT filename, mime_type, size_bytes, updated_at FROM media_assets ORDER BY filename ASC'
+      );
+      return res.json({
+        covers: result.rows.map((r) => ({
+          filename: String(r.filename),
+          url: `/api/v1/covers/${encodeURIComponent(String(r.filename))}`,
+          mimeType: String(r.mime_type),
+          sizeBytes: Number(r.size_bytes),
+          updatedAt: r.updated_at ? new Date(String(r.updated_at)).toISOString() : undefined
+        }))
+      });
+    } catch (err) {
+      return res.status(500).json({ error: String(err) });
+    }
+  });
+
+  // Upload a cover image directly into Neon PostgreSQL media_assets (Admin only)
+  app.post('/api/v1/covers/upload', requireAdmin, async (req: Request, res: Response) => {
+    if (!pool) return res.status(503).json({ synced: false, error: 'Database Neon belum terhubung.' });
+    const dataUrl = String(req.body?.dataUrl || '');
+    const rawName = String(req.body?.filename || '').trim();
+
+    const match = /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/i.exec(dataUrl);
+    if (!match) {
+      return res.status(400).json({
+        synced: false,
+        message: 'Format gambar tidak didukung. Gunakan file JPG, PNG, atau WebP.'
+      });
+    }
+
+    const buf = Buffer.from(match[2], 'base64');
+    if (buf.length === 0 || buf.length > 2_500_000) {
+      return res.status(400).json({
+        synced: false,
+        message: 'Ukuran gambar maksimal 2,5 MB untuk disimpan di Neon PostgreSQL.'
+      });
+    }
+
+    const detectedMime = detectImageMagicMime(buf);
+    if (!detectedMime) {
+      return res.status(400).json({
+        synced: false,
+        message: 'Konten berkas tidak sesuai format gambar JPG/PNG/WebP yang valid.'
+      });
+    }
+
+    const ext = ALLOWED_IMAGE_MIMES.get(detectedMime) || 'jpg';
+    const preserveFilename = Boolean(req.body?.preserveFilename);
+    const cleanedExact = rawName.toLowerCase();
+    let finalFilename = '';
+    if (preserveFilename && /^[a-z0-9_-]{3,140}\.(jpg|jpeg|png|webp)$/.test(cleanedExact)) {
+      finalFilename = cleanedExact;
+    } else {
+      const baseStem = rawName
+        .replace(/\.[^.]+$/, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 80);
+      finalFilename = `${baseStem || 'cover'}_${Date.now()}.${ext}`;
+    }
+    const etag = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 32);
+
+    try {
+      await pool.query(
+        `INSERT INTO media_assets (filename, mime_type, data, size_bytes, etag, updated_at)
+         VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP)
+         ON CONFLICT (filename) DO UPDATE SET
+           mime_type = EXCLUDED.mime_type,
+           data = EXCLUDED.data,
+           size_bytes = EXCLUDED.size_bytes,
+           etag = EXCLUDED.etag,
+           updated_at = CURRENT_TIMESTAMP`,
+        [finalFilename, detectedMime, buf, buf.length, etag]
+      );
+      return res.status(201).json({
+        synced: true,
+        filename: finalFilename,
+        url: `/api/v1/covers/${finalFilename}`,
+        sizeBytes: buf.length
+      });
+    } catch (err) {
+      return res.status(500).json({ synced: false, error: String(err) });
+    }
   });
 
   // Auth Endpoints (backed by Neon DB + JWT HTTP-only Cookie)

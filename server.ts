@@ -16,10 +16,6 @@ async function startServer() {
 
   const app = createApiApp();
 
-  // Serve book cover images statically from /covers (public/covers + legacy src/assets/images)
-  app.use('/covers', express.static(path.resolve(__dirname, 'public/covers'), { maxAge: '7d' }));
-  app.use('/covers', express.static(path.resolve(__dirname, 'src/assets/images'), { maxAge: '7d' }));
-
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -36,7 +32,7 @@ async function startServer() {
   }
 
   app.listen(port, '0.0.0.0', () => {
-    console.log(`[PustakaNusa] Live service aktif di http://0.0.0.0:${port}`);
+    console.log(`[PustakaNusa] Live service aktif di http://0.0.0.0:${port} (cover images dari Neon DB)`);
   });
 }
 

@@ -222,6 +222,23 @@ CREATE TABLE IF NOT EXISTS user_wishlists (
     product_ids_json JSONB NOT NULL DEFAULT '[]'::jsonb,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Media Assets Table (cover images stored directly in Neon PostgreSQL)
+CREATE TABLE IF NOT EXISTS media_assets (
+    filename VARCHAR(255) PRIMARY KEY,
+    mime_type VARCHAR(100) NOT NULL DEFAULT 'image/jpeg',
+    data BYTEA NOT NULL,
+    size_bytes INT NOT NULL DEFAULT 0,
+    etag VARCHAR(64) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+UPDATE products SET cover_image = REPLACE(cover_image, '/covers/', '/api/v1/covers/') WHERE cover_image LIKE '/covers/%';
+UPDATE categories SET thumbnail = REPLACE(thumbnail, '/covers/', '/api/v1/covers/') WHERE thumbnail LIKE '/covers/%';
+UPDATE banners SET image = REPLACE(image, '/covers/', '/api/v1/covers/') WHERE image LIKE '/covers/%';
+UPDATE order_items SET cover_image = REPLACE(cover_image, '/covers/', '/api/v1/covers/') WHERE cover_image LIKE '/covers/%';
+UPDATE restock_logs SET cover_image = REPLACE(cover_image, '/covers/', '/api/v1/covers/') WHERE cover_image LIKE '/covers/%';
 `;
 
 export const SEED_SQL = `

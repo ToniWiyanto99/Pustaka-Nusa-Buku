@@ -9,6 +9,10 @@
   },
   "rewrites": [
     {
+      "source": "/covers/:filename",
+      "destination": "/api?pn_cover=:filename"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api"
     },

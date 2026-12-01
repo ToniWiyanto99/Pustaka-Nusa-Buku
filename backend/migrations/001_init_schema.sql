@@ -217,3 +217,13 @@ CREATE TABLE IF NOT EXISTS user_wishlists (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Media Assets Table (cover images stored directly in Neon PostgreSQL)
+CREATE TABLE IF NOT EXISTS media_assets (
+    filename VARCHAR(255) PRIMARY KEY,
+    mime_type VARCHAR(100) NOT NULL DEFAULT 'image/jpeg',
+    data BYTEA NOT NULL,
+    size_bytes INT NOT NULL DEFAULT 0,
+    etag VARCHAR(64) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
